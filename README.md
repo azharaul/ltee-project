@@ -17,6 +17,27 @@ pixi run reproduce    # downloads the raw data and rebuilds every result
 `pixi run reproduce` must work on a fresh clone of this repository. A GitHub
 Action (`.github/workflows/reproduce.yml`) checks that on every push.
 
+### Install the pipeline tools with Conda
+
+On Linux or macOS, run this command from the project root to install
+packages within the version ranges in [pipeline.yml](envs/pipeline.yml).
+
+```bash
+conda env create -f envs/pipeline.yml
+```
+
+Alternatively, to install the exact builds from `pixi.lock`, choose the
+[explicit spec](envs/explicit/) for your platform. This example uses Linux
+x86-64. For macOS, replace `linux-64` with `osx-arm64` on Apple silicon or
+`osx-64` on Intel.
+
+```bash
+conda create -n pipeline --file envs/explicit/pipeline_linux-64_conda_spec.txt
+```
+
+After either command, run `conda activate pipeline` to use the tools.
+The `reproduce` task above requires Pixi.
+
 ## What is where
 
 | Folder | What goes in it | Rule |
@@ -31,7 +52,7 @@ Action (`.github/workflows/reproduce.yml`) checks that on every push.
 | `reports/` | Quarto documents that turn results into a report | Source committed, rendered HTML not. |
 | `results/` | Figures, tables, logs made by the code | Regenerated. Not committed. |
 | `docs/` | Longer documentation | Committed. |
-| `envs/` | Conda `environment.yml` exports, for people without Pixi | Generated from `pixi.toml`. |
+| `envs/` | Conda environment file and explicit specs for each platform | Generated from `pixi.toml` and `pixi.lock`. |
 | `containers/` | Dockerfile and Apptainer recipe | Committed. |
 
 Each folder has its own `README.md` with more detail.
@@ -62,3 +83,7 @@ Practice project from the Reproducible and Open Science lessons.
 ## Get the data
 
     pixi exec python scripts/download_data.py
+
+## Container
+
+Docker image built from pixi.lock: `docker build --platform linux/amd64 -f containers/Dockerfile --build-arg ENV_NAME=pipeline -t ltee-project:0.1.0 .`
