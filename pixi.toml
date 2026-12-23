@@ -20,7 +20,8 @@ papermill = ">=2.6"   # Quarto needs it for report parameters (-P)
 [tasks]
 check = { cmd = "python --version && quarto --version", description = "Check that the tools work" }
 download = { cmd = "python scripts/download_data.py", description = "Download the raw data and verify checksums" }
-reproduce = { depends-on = ["qc", "variant-calling"], description = "Rebuild all results from raw data" }
+report = { cmd = "quarto render reports/ltee-report.qmd", depends-on = ["download"], description = "Render the Quarto report" }
+reproduce = { depends-on = ["qc", "variant-calling", "report"], description = "Rebuild all results from raw data" }
 
 [feature.pipeline]
 platforms = ["linux-64", "osx-arm64", "osx-64"]
