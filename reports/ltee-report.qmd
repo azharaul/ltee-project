@@ -1,0 +1,159 @@
+---
+title: "Mutations in the Long-Term Evolution Experiment"
+subtitle: "Read quality in three *E. coli* clones from population Ara-3"
+author: "Azhar Aulia Priatna"
+date: today
+format:
+  html:
+    embed-resources: true
+    toc: true
+    code-fold: true
+    code-tools: true
+    title-block-banner: "#123e49"
+    linkcolor: "#076963"
+    fig-width: 8
+    tbl-cap-location: top
+  typst:
+    papersize: a4
+    fontsize: 10.5pt
+    echo: false
+execute:
+  warning: false
+bibliography: references.bib
+reference-section-title: References
+jupyter: python3
+---
+
+## Question
+
+How many mutations accumulated in *E. coli* over 50,000 generations, and
+how sensitive is that estimate to the filters used for variant calls
+[@tenaillon2016]? As a first step, we examine whether read length, GC
+content and base quality are comparable across the samples.
+
+## Data
+
+```{python}
+#| tags: [parameters]
+#| echo: false
+max_reads = 10_000
+```
+
+```{python}
+#| label: setup
+#| echo: false
+import sys
+
+import matplotlib
+import matplotlib.pyplot as plt
+import pandas as pd
+from IPython.display import Markdown
+from matplotlib.lines import Line2D
+
+from scripts.fastq_stats import quality_by_position, summarize
+
+samples = pd.read_csv("metadata/samples.tsv", sep="\t", keep_default_na=False)
+samples = samples.sort_values("generation")
+generations = [f"{g:,}" for g in samples["generation"]]
+generation_list = ", ".join(generations[:-1]) + " and " + generations[-1]
+
+# Use the same table layout in HTML and PDF.
+def table(headers, rows):
+    lines = [headers, ["---"] + ["---:"] * (len(headers) - 1), *rows]
+    return Markdown("\n".join("| " + " | ".join(row) + " |" for row in lines))
+```
+
+Data Carpentry provides paired reads for clones sampled at generations
+`{python} generation_list` [@dc_data]. @tbl-samples links each sequencing run
+to its strain and sampling time.
+
+```{python}
+#| label: tbl-samples
+#| tbl-cap: "Clones from the Ara-3 population, ordered by generation."
+table(
+    ["Sample", "Strain", "Generation", "Mutator", "Cit"],
+    [[s.sample, s.strain, f"{s.generation:,}", s.mutator, s.cit]
+     for s in samples.itertuples()],
+)
+```
+
+## Reads
+
+```{python}
+#| label: tbl-reads
+#| tbl-cap: "Read counts and mean length, GC content and quality for each mate."
+reads = pd.DataFrame([
+    {"sample": s.sample, "mate": mate, **summarize(path, max_reads)}
+    for s in samples.itertuples()
+    for mate, path in [("R1", s.fastq_1), ("R2", s.fastq_2)]
+])
+if reads["reads"].nunique() != 1:
+    raise ValueError("The six FASTQ files have different read counts")
+pairs = int(reads["reads"].iloc[0])
+table(
+    ["Sample", "Mate", "Reads", "Length (bp)", "GC (%)", "Phred"],
+    [[r.sample, r.mate, f"{r.reads:,}", f"{r.mean_length:.1f}", f"{r.gc_percent:.1f}",
+      f"{r.mean_quality:.1f}"] for r in reads.itertuples()],
+)
+```
+
+Each sample has **`{python} f"{pairs:,}"` read pairs**. We counted all reads,
+then used the first `{python} f"{min(max_reads, pairs):,}"` reads in each file
+to calculate the means in @tbl-reads. Across files, the mean trimmed read
+length is **`{python} f"{reads['mean_length'].mean():.1f}"` bases** and the
+mean GC content is **`{python} f"{reads['gc_percent'].mean():.1f}"`%**.
+
+{{< pagebreak >}}
+
+### Quality along the reads
+
+The two mates follow a similar pattern in all samples (@fig-quality).
+At each position, only reads long enough to reach that base contribute
+to the mean.
+
+```{python}
+#| label: fig-quality
+#| fig-cap: "Mean Phred score by position. Solid lines show R1 and dashed lines show R2."
+#| fig-alt: "Six curves begin near 32, peak around 39 near base 14 and decline to about 33 by base 80. A brief dip around base 102 appears in all samples."
+colors = ["#146494", "#b64a18", "#167864"]
+styles = {"R1": "-", "R2": (0, (4, 2))}
+fig, ax = plt.subplots(figsize=(7.6, 4.2), layout="constrained")
+legend = []
+profiles = {}
+for color, sample in zip(colors, samples.itertuples()):
+    legend.append(Line2D([], [], color=color, lw=3,
+                         label=f"{sample.sample}\nGen. {sample.generation:,}"))
+    for (mate, style), path in zip(styles.items(), (sample.fastq_1, sample.fastq_2)):
+        scores = quality_by_position(path, max_reads)
+        profiles[(sample.sample, mate)] = scores
+        ax.plot(scores.index, scores, color=color, ls=style, lw=1.6)
+
+for mate, style in styles.items():
+    legend.append(Line2D([], [], color="#283944", ls=style, lw=1.8, label=mate))
+ax.legend(handles=legend, ncol=5, fontsize=8.5, frameon=False, loc="lower center",
+          bbox_to_anchor=(0.5, 1.01), columnspacing=1.4)
+ax.set(xlabel="Position in read (bases)", ylabel="Mean Phred quality")
+ax.set_xticks([1, 25, 50, 75, 100, 125, 150])
+ax.spines[["top", "right"]].set_visible(False)
+ax.set_axisbelow(True)
+ax.grid(axis="y", color="#dce5ea")
+ax.margins(x=0.01, y=0.09)
+plt.show()
+mean_profile = pd.DataFrame(profiles).mean(axis=1)
+```
+
+Across files, mean quality peaks at
+`{python} f"{mean_profile.max():.1f}"` at base `{python} mean_profile.idxmax()`.
+It dips briefly near base 102 and ends at `{python} f"{mean_profile.iloc[-1]:.1f}"`.
+These summaries describe the input reads. Estimating mutation counts
+requires comparing filtered variant calls.
+
+## Software
+
+```{python}
+#| label: versions
+print(f"Python {sys.version.split()[0]}, pandas {pd.__version__}, matplotlib {matplotlib.__version__}")
+```
+
+The project records exact package versions in `pixi.lock`.
+Run `pixi run report` from the project root to rebuild this report.
