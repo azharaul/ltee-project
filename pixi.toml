@@ -36,12 +36,16 @@ bcftools = ">=1.24,<2"
 snakemake = ">=9.27.2,<10"
 graphviz = ">=14.1.2,<15"
 snakefmt = ">=2.1.1,<3"
+snakemake-executor-plugin-slurm = ">=2.8.0,<3"
+nextflow = ">=26.10.9,<27"
 
 [feature.pipeline.tasks]
 qc = { cmd = "mkdir -p results/qc/fastqc && fastqc --quiet --threads 2 --outdir results/qc/fastqc data/raw/fastq/*.fastq && multiqc --force -o results/qc/multiqc results/qc/fastqc", depends-on = ["download"], description = "FastQC on each FASTQ file, then a MultiQC summary" }
 run-snakemake = { cmd = "snakemake --cores 4", depends-on = ["download"], description = "Run the pipeline with Snakemake" }
 variant-calling = { cmd = "bash scripts/run_variant_calling.sh 2 results/shell-script", depends-on = ["download"], description = "Shell-script version of the pipeline (results in results/shell-script/)" }
 compare-to-shell = { cmd = "python scripts/compare_vcfs.py results/shell-script/vcf results/vcf", depends-on = ["variant-calling", "run-snakemake"], description = "Check that the shell script and Snakemake give the same variant calls" }
+run-nextflow = { cmd = "nextflow run workflow/nextflow/main.nf -params-file config/config.yaml", depends-on = ["download"], description = "Run the pipeline with Nextflow (results in results/nextflow/)" }
+compare-workflows = { cmd = "python scripts/compare_vcfs.py results/vcf results/nextflow/vcf", depends-on = ["run-snakemake", "run-nextflow"], description = "Check that Snakemake and Nextflow give the same variant calls" }
 
 [environments]
 pipeline = ["pipeline"]
